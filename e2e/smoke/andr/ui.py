@@ -13,6 +13,7 @@ def nodes(path):
         out.append({
             "text": n.get("text", ""),
             "desc": n.get("content-desc", ""),
+            "hint": n.get("hint", ""),
             "cls": n.get("class", ""),
             "click": n.get("clickable") == "true",
             "enabled": n.get("enabled") == "true",

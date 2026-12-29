@@ -12,6 +12,7 @@ import base64
 import os
 import random
 import re
+import struct
 import subprocess
 import sys
 import time
@@ -91,7 +92,8 @@ def keep(ns, tag):
     base = os.path.join(RAW, '%02d-%s' % (STEP, tag))
     with open(base + '.txt', 'w') as f:
         for n in ns:
-            f.write('%s click=%d en=%d %s "%s"\n' % (n['b'], n['click'], n['enabled'], n['cls'].split('.')[-1], label(n)))
+            f.write('%s click=%d en=%d %s "%s"%s\n' % (n['b'], n['click'], n['enabled'], n['cls'].split('.')[-1], label(n),
+                                                      ' hint="%s"' % n['hint'] if n['hint'] else ''))
     with open(base + '.png', 'wb') as f:
         f.write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True, timeout=60).stdout)
 
@@ -99,6 +101,31 @@ def keep(ns, tag):
 def keep_log(tag):
     with open(os.path.join(RAW, tag + '-logcat.txt'), 'w') as f:
         f.write(adb('logcat', '-d', timeout=180))
+    # A release build logs to files of its own, not to the system log.
+    files = sh("find /data/media/0 /data/user/0/%s -type f -name '*.log' 2>/dev/null | grep -i -e rustdesk -e %s" % (PKG, PKG)).split()
+    with open(os.path.join(RAW, tag + '-applog.txt'), 'w') as f:
+        for path in files:
+            f.write('##### %s\n%s\n' % (path, sh("cat '%s'" % path, timeout=60)))
+    log('  %s: %d log files of the app kept' % (tag, len(files)))
+
+
+def remote_screen():
+    """Whether the session page is up with its toolbar, and how much of the screen above it is bright."""
+    ns = dump(1)
+    if not ns:
+        return False, 0
+    h = max(n['b'][3] for n in ns)
+    bar = [n for n in ns if n['click'] and not label(n) and n['b'][1] > h * 0.9]
+    if len(bar) < 4 or any(label(n) for n in ns):
+        return False, 0
+    raw = subprocess.run(['adb', 'exec-out', 'screencap'], capture_output=True, timeout=60).stdout
+    w, h = struct.unpack('<II', raw[:8])
+    px = raw[len(raw) - w * h * 4:]
+    bright = 0
+    for y in range(int(h * 0.1), int(h * 0.9), 4):
+        row = px[y * w * 4:(y + 1) * w * 4]
+        bright += sum(1 for x in range(0, len(row), 16) if row[x] > 200 and row[x + 1] > 200 and row[x + 2] > 200)
+    return True, bright
 
 
 def find(ns, rx, lowest=False):
@@ -259,6 +286,10 @@ def menu_button(ns):
     return center(max(top, key=lambda n: n['b'][0])) if top else (w - 66, int(h * 0.084))
 
 
+def said_by(n):
+    return ' / '.join(t for t in (label(n), n['hint']) if t)
+
+
 def change_id(new, tag):
     """Ask for the ID `new` in the app's dialog. Returns what happened and any text the dialog added."""
     ns = dump()
@@ -278,7 +309,7 @@ def change_id(new, tag):
     tap(center(item))
     time.sleep(3)
     before = []
-    for _ in range(3):
+    for attempt in range(3):
         ns = dump()
         ed = next((n for n in ns if n['cls'].endswith('EditText')), None)
         if not ed:
@@ -286,19 +317,20 @@ def change_id(new, tag):
             return 'no dialog', ''
         tap(center(ed))
         time.sleep(1)
+        if attempt:
+            sh('input keyevent 123')
+            sh('input keyevent ' + ' '.join(['67'] * 20))
         sh('input text %s' % new)
         time.sleep(2)
         before = dump()
         ed = next((n for n in before if n['cls'].endswith('EditText')), None)
-        if ed is None or new in label(ed) or not label(ed):
+        if ed is None or new in label(ed):
             break
-        sh('input keyevent 123')
-        sh('input keyevent ' + ' '.join(['67'] * 20))
     keep(before, tag + '-typed')
     ok = find(before, r'^OK$', lowest=True)
     if not ok:
         return 'no OK button', ''
-    known = set(label(n) for n in before)
+    known = set(said_by(n) for n in before)
     tap(ok)
     end = time.time() + 50
     last = None
@@ -310,7 +342,7 @@ def change_id(new, tag):
         if not any(n['cls'].endswith('EditText') for n in ns):
             keep(ns, tag + '-closed')
             return 'closed', ''
-        added = [label(n) for n in ns if label(n) and label(n) not in known]
+        added = [said_by(n) for n in ns if said_by(n) and said_by(n) not in known]
         if added and added == last:
             keep(ns, tag + '-message')
             cancel = find(ns, r'^Cancel$', lowest=True)
@@ -331,6 +363,11 @@ def new_id():
     v = 'smk%07d' % random.SystemRandom().randrange(10 ** 7)
     SECRETS.add(v)
     return v
+
+
+def fact(key, value):
+    with open(os.path.join(RAW, 'facts.txt'), 'a') as f:
+        f.write('%s=%s\n' % (key, value))
 
 
 def said(tag, res, msg):
@@ -365,6 +402,7 @@ log('--- A: the device at the server, UDP off')
 cap, up, _ = restart(KEY, False, 'A')
 check('A: the service started', up)
 id0 = my_id()
+fact('id0', id0)
 check('A: the device has an ID', bool(id0))
 secs = wait_for(lambda: listed(id0) == [True], 90) if id0 else None
 check('A: the server lists the device as online', secs is not None, 'after %s s' % secs if secs is not None else 'not within 90 s')
@@ -377,6 +415,7 @@ keep_log('A')
 log('--- B: change of ID')
 cap = Capture(IP, PORT, os.path.join(RAW, 'B.pcap'))
 want = new_id()
+fact('id_want', want)
 res, msg = change_id(want, 'B')
 said('B', res, msg)
 check('B: the dialog closed', res == 'closed')
@@ -384,6 +423,7 @@ secs = wait_for(lambda: listed(id0, want) == [False, True], 90)
 check('B: the server lists the new ID and no longer the old one', secs is not None,
       'after %s s' % secs if secs is not None else 'old, new = %s' % listed(id0, want))
 id1 = my_id()
+fact('id1', id1)
 check('B: the app shows the new ID', id1 == want)
 packets('B', cap)
 keep_log('B')
@@ -392,11 +432,12 @@ log('--- C: a key that is not the server\'s, UDP off')
 cap, up, stopped = restart(OTHER_KEY, False, 'C')
 check('C: the service started', up)
 idc = my_id()
+fact('idc', idc)
 # The server keeps listing an ID for a while after its last registration.
 while time.time() - stopped < 80:
     time.sleep(3)
-log('C: the app shows %s; the server lists the device as online: %s'
-    % ('the ID of B' if idc == id1 else 'another ID', listed(idc) if idc else 'not asked'))
+log('C: the app shows %s' % ('the ID of B' if idc == id1 else 'another ID'))
+check('C: the server does not list the device', bool(idc) and listed(idc) == [False])
 packets('C', cap)
 keep_log('C')
 
@@ -404,15 +445,22 @@ log('--- D: the same key, UDP on; change of ID')
 cap, up, _ = restart(OTHER_KEY, True, 'D')
 check('D: the service started', up)
 idd = my_id()
+fact('idd', idd)
 secs = wait_for(lambda: listed(idd) == [True], 90) if idd else None
 log('D: the server lists the device as online: %s' % ('after %s s' % secs if secs is not None else 'not within 90 s'))
 want2 = new_id()
+fact('id_want2', want2)
 res, msg = change_id(want2, 'D')
 said('D', res, msg)
 time.sleep(25)
 ide = my_id()
+fact('ide', ide)
+after = listed(idd, want2)
 log('D: afterwards the app shows %s; the server lists old, new = %s'
-    % ('the ID it had' if ide == idd else 'the new ID' if ide == want2 else 'another ID', listed(idd, want2)))
+    % ('the ID it had' if ide == idd else 'the new ID' if ide == want2 else 'another ID', after))
+if NAME == 'pr':
+    check('D: the dialog shows a message', res == 'message')
+    check('D: the ID is unchanged and still listed', bool(idd) and ide == idd and after == [True, False])
 packets('D', cap)
 keep_log('D')
 
@@ -427,11 +475,22 @@ launch('E')
 time.sleep(10)
 check('E: the account is still set after the start', has_account())
 log('E: connecting at %s UTC' % time.strftime('%H:%M:%S', time.gmtime()))
+fact('connect_utc', time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime()))
 sh("am start -a android.intent.action.VIEW -d 'rustdesk://connection/new/%s?password=%s'" % (PEER_ID, PEER_PW))
-secs = wait_for(lambda: 'used to establish' in adb('logcat', '-d', timeout=60), 90)
-check('E: the session to the Linux device is established', secs is not None,
-      'after %s s' % secs if secs is not None else 'not within 90 s')
-time.sleep(8)
+# The Linux device shows a terminal with a white background; a session that draws it has bright pixels.
+shown = [0]
+
+
+def drawn():
+    page, shown[0] = remote_screen()
+    return page and shown[0] >= 300
+
+
+secs = wait_for(drawn, 90)
+check('E: the session page shows the remote screen', secs is not None,
+      'after %s s, %d bright samples' % (secs, shown[0]) if secs is not None else 'not within 90 s')
+fact('session_utc', time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime()))
+time.sleep(5)
 keep(dump(1), 'E-session')
 time.sleep(6)
 packets('E', cap)
