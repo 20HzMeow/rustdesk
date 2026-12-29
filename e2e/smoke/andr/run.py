@@ -101,8 +101,10 @@ def keep(ns, tag):
 def keep_log(tag):
     with open(os.path.join(RAW, tag + '-logcat.txt'), 'w') as f:
         f.write(adb('logcat', '-d', timeout=180))
-    # A release build logs to files of its own, not to the system log.
-    files = sh("find /data/media/0 /data/user/0/%s -type f -name '*.log' 2>/dev/null | grep -i -e rustdesk -e %s" % (PKG, PKG)).split()
+    # A release build logs to files of its own, not to the system log: in its data directory until a
+    # log folder is granted at the first start, in that folder afterwards.
+    files = sh("find /data/media/0 /data/user/0/%s -type f \\( -name '*.log' -o -name 'rustdesk-*.txt' \\) 2>/dev/null"
+               " | grep -i -e rustdesk -e %s" % (PKG, PKG)).split()
     with open(os.path.join(RAW, tag + '-applog.txt'), 'w') as f:
         for path in files:
             f.write('##### %s\n%s\n' % (path, sh("cat '%s'" % path, timeout=60)))
