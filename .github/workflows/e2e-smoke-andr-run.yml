@@ -1,0 +1,91 @@
+# Throwaway: the Android smoke test on an emulator. Lives only on e2e/client-smoke.
+name: smoke android
+
+on:
+  push:
+    branches: [e2e/client-smoke]
+    paths: [e2e/smoke/andr/RUN]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        # pr: the APK built from this branch; nightly: the published nightly APK
+        variant: [pr, nightly]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: e2e/smoke
+
+      - name: Key for the secret
+        run: bash e2e/smoke/secret.sh keygen "$RUNNER_TEMP/s"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: pubkey-andr-${{ matrix.variant }}
+          path: ${{ runner.temp }}/s/pub.pem
+          retention-days: 1
+
+      - name: Get the APK
+        run: |
+          mkdir -p "$RUNNER_TEMP/apk"
+          if [ "${{ matrix.variant }}" = pr ]; then
+            # First line of the trigger file: the "smoke apk" run to take the APK from.
+            B=$(head -1 e2e/smoke/andr/RUN)
+            for _ in $(seq 400); do
+              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$B/artifacts?name=smoke-apk-x86_64" --jq .total_count 2>/dev/null || echo 0)
+              [ "$n" -gt 0 ] && break
+              sleep 10
+            done
+            gh run download "$B" -R "$GITHUB_REPOSITORY" -n smoke-apk-x86_64 -D "$RUNNER_TEMP/apk"
+          else
+            gh release download nightly -R "$GITHUB_REPOSITORY" -p '*x86_64-signed.apk' -D "$RUNNER_TEMP/n"
+            ls "$RUNNER_TEMP/n"
+            mv "$RUNNER_TEMP"/n/*.apk "$RUNNER_TEMP/apk/rustdesk.apk"
+          fi
+          echo "apk: $(sha256sum "$RUNNER_TEMP/apk/rustdesk.apk" | cut -d' ' -f1)"
+
+      - name: Wait for the secret
+        run: |
+          bash e2e/smoke/secret.sh wait "$RUNNER_TEMP/s" andr-${{ matrix.variant }}
+          while IFS= read -r l; do [ -n "$l" ] && echo "::add-mask::$l"; done < "$RUNNER_TEMP/s/secret.txt"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          echo "image $ImageOS $ImageVersion; $(. /etc/os-release; echo $PRETTY_NAME); kernel $(uname -r)"
+
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 6000M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: python3 e2e/smoke/andr/run.py "$RUNNER_TEMP/s/secret.txt" "$RUNNER_TEMP/apk/rustdesk.apk" "$RUNNER_TEMP/out" ${{ matrix.variant }}
+
+      - name: Seal what leaves the runner
+        if: always()
+        run: bash e2e/smoke/secret.sh seal "$RUNNER_TEMP/out-raw" "$RUNNER_TEMP/out/sealed"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: results-andr-${{ matrix.variant }}
+          path: ${{ runner.temp }}/out
+          retention-days: 3
