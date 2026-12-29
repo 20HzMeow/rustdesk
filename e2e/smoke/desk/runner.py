@@ -569,8 +569,6 @@ def main():
         pub('other-key steps: stopped early')
     try:
         opt_set('key', S.key)
-        stop_device()
-        start_device()
         back, t = wait_registered(120)
         det('restore: id %s, online %s' % (back, secs(t)))
         pub('restore: online %s' % secs(t))
