@@ -1,22 +1,9 @@
 name: Full Flutter CI
 
+# This fork builds only on demand: see build-custom.yml. The upstream
+# push/pull_request triggers are removed so nothing runs automatically.
 on:
   workflow_dispatch:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore:
-    - "docs/**"
-    - "README.md"
-  push:
-    branches:
-      - master
-    paths-ignore:
-      - ".github/**"
-      - "docs/**"
-      - "README.md"
-      - "res/**"
-      - "appimage/**"
-      - "flatpak/**"
 
 # A new push to a pull request cancels the run of its previous commit; master runs are never cancelled.
 concurrency:

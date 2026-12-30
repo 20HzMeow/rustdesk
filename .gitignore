@@ -61,3 +61,8 @@ flutter/web/
 # Local git worktrees
 .worktrees/
 flutter/*.sh
+# Local-only folders
+/工作文档/
+/.Agents/
+# Generated in CI from GitHub Secrets (res/ci/inject_builtin_params.py); never commit.
+src/builtin_params.rs
