@@ -1,5 +1,4 @@
 #include "win32_window.h"
-#include "cm_startup_policy.h"
 
 #include <flutter_windows.h>
 #include <shobjidl_core.h>
@@ -183,22 +182,20 @@ bool Win32Window::CreateAndShow(const std::wstring& title,
     return false;
   }
 
-  if (!showOnTaskBar && !ApplyCmTaskbarPolicy(window)) {
-    return false;
+  if (!showOnTaskBar) {
+    // hide from taskbar
+    HRESULT hr;
+    ITaskbarList* pTaskbarList;
+    hr = CoCreateInstance(CLSID_TaskbarList, NULL, CLSCTX_INPROC_SERVER,IID_ITaskbarList,(void**)&pTaskbarList);
+    if (FAILED(hr)) {
+        return false;
+    }
+    hr = pTaskbarList->HrInit();
+    hr = pTaskbarList->DeleteTab(window);
+    hr = pTaskbarList->Release();
   }
 
-  // Keep the CM host hidden until Flutter receives its initial connection state.
-  if (!showOnTaskBar) {
-    ShowWindow(window, SW_HIDE);
-  }
-  if (!OnCreate()) {
-    return false;
-  }
-  // Reapply after native initialization; Flutter owns the later visibility decision.
-  if (!showOnTaskBar && !ApplyCmTaskbarPolicy(window)) {
-    return false;
-  }
-  return true;
+  return OnCreate();
 }
 
 static void trySetWindowForeground(HWND window) {

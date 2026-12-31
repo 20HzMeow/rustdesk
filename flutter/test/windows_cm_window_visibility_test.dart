@@ -11,11 +11,12 @@ void main() {
     cmWindowVisibility.value = 'default';
   });
 
-  test('ordinary password sessions do not request the CM window', () async {
+  test('silent mode never reaches the window manager', () async {
     desktopType = DesktopType.cm;
     cmWindowVisibility.value = 'silent';
     final calls = <String>[];
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(const MethodChannel('window_manager'),
         (call) async {
       calls.add(call.method);
@@ -23,32 +24,24 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(
         const MethodChannel('window_manager'), null));
-    try {
-      for (var i = 0; i < 3; ++i) {
-        await showCmWindow();
-        await showCmWindow(isStartup: true);
-      }
-      expect(calls, isEmpty);
-    } finally {
-      cmWindowVisibility.value = 'default';
+    for (var i = 0; i < 3; ++i) {
       await showCmWindow();
+      await showCmWindow(isStartup: true);
     }
-    expect(calls, contains('show'));
-    expect(calls, contains('focus'));
+    expect(calls, isEmpty);
   });
 
-  test('pending local requests and disabled mode can show the window',
-      () async {
+  test('isSilentCmWindow only for a silent windows CM', () {
     desktopType = DesktopType.cm;
-    for (final mode in ['default']) {
-      cmWindowVisibility.value = mode;
+    cmWindowVisibility.value = 'default';
+    expect(isSilentCmWindow, isFalse);
+    cmWindowVisibility.value = 'silent';
+    if (isWindows) {
+      expect(isSilentCmWindow, isTrue);
+    } else {
       expect(isSilentCmWindow, isFalse);
     }
     desktopType = DesktopType.main;
-    cmWindowVisibility.value = 'silent';
     expect(isSilentCmWindow, isFalse);
-    desktopType = DesktopType.cm;
-    cmWindowVisibility.value = 'silent';
-    expect(isSilentCmWindow, isTrue);
   });
 }

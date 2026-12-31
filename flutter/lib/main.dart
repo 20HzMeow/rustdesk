@@ -105,11 +105,6 @@ Future<void> main(List<String> args) async {
     debugPrint("--cm started");
     desktopType = DesktopType.cm;
     await windowManager.ensureInitialized();
-    cmWindowVisibility.value = isWindows &&
-            desktopType == DesktopType.cm &&
-            bind.cmGetConfig(name: "hide_cm") == 'true'
-        ? 'silent'
-        : 'default';
     runConnectionManagerScreen();
   } else if (args.contains('--install')) {
     runInstallPage();
@@ -300,8 +295,10 @@ void runConnectionManagerScreen() async {
     const DesktopServerPage(),
     MyTheme.currentThemeMode(),
   );
-  final hide = await bind.cmGetConfig(name: "hide_cm") == 'true';
+  final hide = await bind.cmGetConfig(name: "hide_cm") == 'true' ||
+      await _cmSilentByOptions();
   gFFI.serverModel.hideCm = hide;
+  cmWindowVisibility.value = hide ? 'silent' : 'default';
   if (hide) {
     await hideCmWindow(isStartup: true);
   } else {
@@ -320,6 +317,22 @@ final cmWindowVisibility = ValueNotifier<String>('default');
 bool get isSilentCmWindow =>
     isWindows && desktopType == DesktopType.cm &&
     cmWindowVisibility.value == 'silent';
+
+// cmGetConfig("hide_cm") only answers for pro or custom-named builds
+// (src/ipc.rs gates it on is_pro() || is_custom_client(), and
+// is_custom_client() means app name != "RustDesk"). A builtin-params build
+// keeps the app name, so recompute the same three conditions hide_cm()
+// checks in hbb_common::password_security from the options it overwrites.
+Future<bool> _cmSilentByOptions() async {
+  if (!isWindows) {
+    return false;
+  }
+  return option2bool('allow-hide-cm',
+          await bind.mainGetOption(key: 'allow-hide-cm')) &&
+      await bind.mainGetOption(key: kOptionVerificationMethod) ==
+          'use-permanent-password' &&
+      await bind.mainGetOption(key: kOptionApproveMode) == 'password';
+}
 
 showCmWindow({bool isStartup = false}) async {
   if (isSilentCmWindow) return;

@@ -176,7 +176,7 @@ class ServerModel with ChangeNotifier {
             }
           } else {
             _zeroClientLengthCounter = 0;
-            if (!hideCm) await showCmWindow();
+            if (!hideCm) showCmWindow();
           }
         }
       }
