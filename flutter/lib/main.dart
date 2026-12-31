@@ -105,6 +105,11 @@ Future<void> main(List<String> args) async {
     debugPrint("--cm started");
     desktopType = DesktopType.cm;
     await windowManager.ensureInitialized();
+    cmWindowVisibility.value = isWindows &&
+            desktopType == DesktopType.cm &&
+            bind.cmGetConfig(name: "hide_cm") == 'true'
+        ? 'silent'
+        : 'default';
     runConnectionManagerScreen();
   } else if (args.contains('--install')) {
     runInstallPage();
@@ -309,7 +314,15 @@ void runConnectionManagerScreen() async {
 
 bool _isCmReadyToShow = false;
 
+@visibleForTesting
+final cmWindowVisibility = ValueNotifier<String>('default');
+
+bool get isSilentCmWindow =>
+    isWindows && desktopType == DesktopType.cm &&
+    cmWindowVisibility.value == 'silent';
+
 showCmWindow({bool isStartup = false}) async {
+  if (isSilentCmWindow) return;
   if (isStartup) {
     WindowOptions windowOptions = getHiddenTitleBarWindowOptions(
         size: kConnectionManagerWindowSizeClosedChat, alwaysOnTop: true);

@@ -1,0 +1,34 @@
+name: Windows CM visibility validation
+
+on:
+  push:
+    branches:
+      - ci/cm-silent-20261231
+
+jobs:
+  windows-cm:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0
+        with:
+          flutter-version: 3.24.5
+          architecture: x64
+      - name: Compile and run Windows window policy tests
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /std:c++17 /EHsc /W4 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /Iflutter\windows\runner /c flutter\windows\runner\win32_window.cpp /FoNUL || exit /b %errorlevel%
+          cl /nologo /std:c++17 /EHsc /W4 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /Iflutter\windows\runner flutter\test\windows_cm_native_policy_test.cpp /OeS- /link user32.lib ole32.lib /Fespolicy-test.exe || exit /b %errorlevel%
+          .\policy-test.exe || exit /b %errorlevel%
+      - name: Run Flutter tests
+        working-directory: flutter
+        run: |
+          flutter pub get
+          flutter test test/windows_cm_window_visibility_test.dart test/windows_cm_window_position_test.dart --reporter expanded

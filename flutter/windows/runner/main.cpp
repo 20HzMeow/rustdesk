@@ -8,6 +8,7 @@
 #include <iostream>
 
 #include "win32_desktop.h"
+#include "cm_startup_policy.h"
 #include "flutter_window.h"
 #include "utils.h"
 #include "service_control.h"
@@ -179,7 +180,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   } else {
     window_title = app_name;
   }
-  if (!window.CreateAndShow(window_title, origin, size, !is_cm_page)) {
+  if (!ShouldShowCmWindowAtStartup(is_cm_page) ||
+      !window.CreateAndShow(window_title, origin, size, !is_cm_page)) {
       return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
