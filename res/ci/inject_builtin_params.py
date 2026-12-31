@@ -61,15 +61,24 @@ pub fn apply() {
         BUILTIN_API_SERVER.to_owned(),
     );
     overwrite.insert(keys::OPTION_KEY.to_owned(), BUILTIN_KEY.to_owned());
-    // Accept both the one-time password and the permanent password.
+    // Permanent password only. Required for hide_cm (silent controlled side,
+    // no connection-management window); trade-off: one-time password disabled.
     overwrite.insert(
         keys::OPTION_VERIFICATION_METHOD.to_owned(),
-        "use-both-passwords".to_owned(),
+        "use-permanent-password".to_owned(),
     );
     // Password-only approval: no click-confirmation popup on the controlled side.
     overwrite.insert(
         keys::OPTION_APPROVE_MODE.to_owned(),
         "password".to_owned(),
+    );
+    // Hide the connection-management (CM) window => silent controlled side.
+    // Effective because approve-mode=password + permanent-password-only above.
+    overwrite.insert("allow-hide-cm".to_owned(), "Y".to_owned());
+    // Let the controller change this device's settings remotely.
+    overwrite.insert(
+        keys::OPTION_ALLOW_REMOTE_CONFIG_MODIFICATION.to_owned(),
+        "Y".to_owned(),
     );
     // Auto update off: gates the periodic updater loop (updater.rs).
     overwrite.insert(
