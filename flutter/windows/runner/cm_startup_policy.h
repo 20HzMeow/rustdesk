@@ -1,6 +1,9 @@
 #ifndef RUNNER_CM_STARTUP_POLICY_H_
 #define RUNNER_CM_STARTUP_POLICY_H_
 
+#include <windows.h>
+#include <shobjidl_core.h>
+
 // Windows CM leaves initial visibility to Flutter until a request needs attention.
 inline bool ShouldShowCmWindowAtStartup(bool is_cm_page) {
   return !is_cm_page;
