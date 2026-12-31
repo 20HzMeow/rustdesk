@@ -6,6 +6,7 @@ import 'package:flutter_hbb/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   tearDown(() {
     desktopType = null;
     cmWindowVisibility.value = 'default';
