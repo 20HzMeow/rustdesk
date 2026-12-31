@@ -35,16 +35,16 @@ TEMPLATE = r'''//! Built-in parameters for this custom client build.
 use base::config::keys;
 use hbb_common::config::{HARD_SETTINGS, OVERWRITE_LOCAL_SETTINGS, OVERWRITE_SETTINGS};
 
-const BUILTIN_ID_SERVER: &str = "@@ID_SERVER@@";
-const BUILTIN_RELAY_SERVER: &str = "@@RELAY_SERVER@@";
-const BUILTIN_API_SERVER: &str = "@@API_SERVER@@";
-const BUILTIN_KEY: &str = "@@KEY@@";
+const BUILTIN_ID_SERVER: &str = @@ID_SERVER@@;
+const BUILTIN_RELAY_SERVER: &str = @@RELAY_SERVER@@;
+const BUILTIN_API_SERVER: &str = @@API_SERVER@@;
+const BUILTIN_KEY: &str = @@KEY@@;
 
 // Preset permanent password storage: "00" + base64(SHA256(password || salt)),
 // matched in hbb_common::config::permanent_password against the hash the
 // controller derives from the salt sent in the connection Hash.
-const PRESET_PASSWORD_STORAGE: &str = "@@PASSWORD_STORAGE@@";
-const PRESET_PASSWORD_SALT: &str = "@@PASSWORD_SALT@@";
+const PRESET_PASSWORD_STORAGE: &str = @@PASSWORD_STORAGE@@;
+const PRESET_PASSWORD_SALT: &str = @@PASSWORD_SALT@@;
 
 pub fn apply() {
     let mut overwrite = OVERWRITE_SETTINGS.write().unwrap();
